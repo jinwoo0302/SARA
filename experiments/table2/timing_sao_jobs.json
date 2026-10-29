@@ -1,0 +1,72 @@
+{
+ "stable-audio_composition": {
+  "model": "stable-audio",
+  "max_rank": 256,
+  "conditions": [
+   {
+    "name": "FULL",
+    "steps": 100,
+    "kind": "full"
+   },
+   {
+    "name": "hicache",
+    "steps": 100,
+    "kind": "full",
+    "hicache": true
+   },
+   {
+    "name": "hicache_dp_125",
+    "steps": 100,
+    "kind": "block",
+    "hicache": true,
+    "source": "schedules/stable-audio/schedules_svd.json",
+    "key": "gits_l2_edm_sp125"
+   },
+   {
+    "name": "hicache_dp_135",
+    "steps": 100,
+    "kind": "block",
+    "hicache": true,
+    "source": "schedules/stable-audio/schedules_svd.json",
+    "key": "gits_l2_edm_sp135"
+   },
+   {
+    "name": "sampler_80",
+    "steps": 80,
+    "kind": "full"
+   },
+   {
+    "name": "sampler_80_dp125",
+    "steps": 80,
+    "kind": "block",
+    "source": "schedules/stable-audio/schedules_svd_step80.json",
+    "key": "gits_l2_edm_sp125"
+   },
+   {
+    "name": "sampler_50",
+    "steps": 50,
+    "kind": "full"
+   },
+   {
+    "name": "sampler_50_dp125",
+    "steps": 50,
+    "kind": "block",
+    "source": "schedules/stable-audio/schedules_svd_step50.json",
+    "key": "gits_l2_edm_sp125"
+   },
+   {
+    "name": "sampler_30",
+    "steps": 30,
+    "kind": "full"
+   },
+   {
+    "name": "sampler_30_dp125",
+    "steps": 30,
+    "kind": "block",
+    "source": "schedules/stable-audio/schedules_svd_step30.json",
+    "key": "gits_l2_edm_sp125"
+   }
+  ],
+  "expected_factor_sha256": "bf06b430ef091e72ed06d6c8fb9ac7bed9133f2c02e55d5220658f2339236d5f"
+ }
+}

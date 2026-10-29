@@ -1,0 +1,40 @@
+{
+ "sdxl_composition": {
+  "model": "sdxl",
+  "max_rank": 256,
+  "expected_factor_sha256": "fe0fa6c2d9a6c0a3a3d4558a44ba36249af7236e7d18fb42cd67507509347991",
+  "conditions": [
+   {
+    "name": "FULL",
+    "kind": "full",
+    "steps": 25
+   },
+   {
+    "name": "deepcache",
+    "kind": "full",
+    "steps": 25,
+    "deepcache": true
+   },
+   {
+    "name": "deepcache_dp135",
+    "kind": "block",
+    "steps": 25,
+    "deepcache": true,
+    "source": "schedules/sdxl/schedules_svd.json",
+    "key": "gits_l2_edm_sp135"
+   },
+   {
+    "name": "sampler16",
+    "kind": "full",
+    "steps": 16
+   },
+   {
+    "name": "sampler16_dp135",
+    "kind": "block",
+    "steps": 16,
+    "source": "schedules/sdxl/schedules_svd_step16.json",
+    "key": "gits_l2_edm_sp135"
+   }
+  ]
+ }
+}

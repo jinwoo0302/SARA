@@ -1,0 +1,35 @@
+{
+ "sd3_dp": {
+  "model": "sd3",
+  "max_rank": 256,
+  "expected_factor_sha256": "51d152524a3af50e899116e7c40ea97e820dda60437a1e38c8b659bc6316aece",
+  "conditions": [
+   {
+    "name": "FULL",
+    "kind": "full",
+    "steps": 28
+   },
+   {
+    "name": "main_105",
+    "kind": "block",
+    "steps": 28,
+    "source": "schedules/sd3/schedules_svd.json",
+    "key": "gits_l2_edm_sp105"
+   },
+   {
+    "name": "main_110",
+    "kind": "block",
+    "steps": 28,
+    "source": "schedules/sd3/schedules_svd.json",
+    "key": "gits_l2_edm_sp110"
+   },
+   {
+    "name": "main_115",
+    "kind": "block",
+    "steps": 28,
+    "source": "schedules/sd3/schedules_svd.json",
+    "key": "gits_l2_edm_sp115"
+   }
+  ]
+ }
+}

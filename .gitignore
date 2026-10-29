@@ -1,0 +1,30 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# generated outputs
+outputs/
+samples/
+*.png.tmp
+*.wav
+
+# audio metrics code cloned by setup_audio_metrics.sh
+stable-audio-metrics/
+
+# local caches
+.cache/
+*.pt
+*.safetensors
+
+# outputs
+results/
+
+# links created by setup_audio_metrics.sh
+experiments/lib/*/metrics/stable-audio-metrics
+
+# datasets and SVD factors
+data/
+cache/
+
+# metric checkpoints downloaded at run time (e.g. CLAP into ./load/clap_score)
+load/

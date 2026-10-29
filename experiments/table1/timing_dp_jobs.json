@@ -1,0 +1,101 @@
+{
+ "sdxl": {
+  "model": "sdxl",
+  "max_rank": 256,
+  "expected_factor_sha256": "fe0fa6c2d9a6c0a3a3d4558a44ba36249af7236e7d18fb42cd67507509347991",
+  "conditions": [
+   {
+    "name": "FULL",
+    "steps": 25,
+    "kind": "full"
+   },
+   {
+    "name": "main_150",
+    "steps": 25,
+    "kind": "block",
+    "source": "schedules/sdxl/schedules_svd.json",
+    "key": "gits_l2_edm_sp150"
+   },
+   {
+    "name": "main_175",
+    "steps": 25,
+    "kind": "block",
+    "source": "schedules/sdxl/schedules_svd.json",
+    "key": "gits_l2_edm_sp175"
+   },
+   {
+    "name": "main_200",
+    "steps": 25,
+    "kind": "block",
+    "source": "schedules/sdxl/schedules_svd.json",
+    "key": "gits_l2_edm_sp200"
+   }
+  ]
+ },
+ "stable-audio": {
+  "model": "stable-audio",
+  "max_rank": 256,
+  "expected_factor_sha256": "bf06b430ef091e72ed06d6c8fb9ac7bed9133f2c02e55d5220658f2339236d5f",
+  "conditions": [
+   {
+    "name": "FULL",
+    "steps": 100,
+    "kind": "full"
+   },
+   {
+    "name": "main_125",
+    "steps": 100,
+    "kind": "block",
+    "source": "schedules/stable-audio/schedules_svd.json",
+    "key": "gits_l2_edm_sp125"
+   },
+   {
+    "name": "main_135",
+    "steps": 100,
+    "kind": "block",
+    "source": "schedules/stable-audio/schedules_svd.json",
+    "key": "gits_l2_edm_sp135"
+   },
+   {
+    "name": "main_150",
+    "steps": 100,
+    "kind": "block",
+    "source": "schedules/stable-audio/schedules_svd.json",
+    "key": "gits_l2_edm_sp150"
+   }
+  ]
+ },
+ "tangoflux": {
+  "model": "tangoflux",
+  "max_rank": 256,
+  "expected_factor_sha256": "918fd0bfe8368907c8cc8c83adb73a35be100d03afff4c332591de5bd509c3bc",
+  "conditions": [
+   {
+    "name": "FULL",
+    "steps": 50,
+    "kind": "full"
+   },
+   {
+    "name": "main_150",
+    "steps": 50,
+    "kind": "block",
+    "source": "schedules/tangoflux/schedules_svd.json",
+    "key": "gits_l2_edm_sp150"
+   },
+   {
+    "name": "main_200",
+    "steps": 50,
+    "kind": "block",
+    "source": "schedules/tangoflux/schedules_svd.json",
+    "key": "gits_l2_edm_sp200"
+   },
+   {
+    "name": "main_250",
+    "steps": 50,
+    "kind": "block",
+    "source": "schedules/tangoflux/schedules_svd.json",
+    "key": "gits_l2_edm_sp250"
+   }
+  ]
+ }
+}

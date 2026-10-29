@@ -1,0 +1,428 @@
+import os, sys, json, argparse, re
+import torch
+import numpy as np
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.gridspec import GridSpec
+from matplotlib.colors import ListedColormap, BoundaryNorm
+from collections import defaultdict
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from new_analysis.common import (
+    FULL_RANK, IMAGE_MODELS, LABELS, MODEL_CONFIGS,
+    get_viz_prompts_with_gt, get_gen_kwargs,
+    setup_pipeline, save_sample,
+)
+from hooks.DynamicLinear import DynamicHybridLinear
+
+SAVE_DIR = os.path.join(os.path.dirname(__file__), "results", "exp_b2_block_flops_dp_minR128")
+
+COST_METRICS = ['gits_l2_edm']
+PAPER_SP = {
+    'sdxl':         [150, 175, 200],
+    'sd3':          [105, 110, 115],
+    'tangoflux':    [150, 200, 250],
+    'stable-audio': [125, 135, 150],
+}
+N_VIZ = 10
+N_WARMUP_LAT = 1
+
+
+def group_targets_by_block(all_targets, core):
+    name_map = {}
+    for name, mod in core.named_modules():
+        if isinstance(mod, DynamicHybridLinear):
+            name_map[id(mod)] = name
+            mod._sara_name = name
+
+    groups = defaultdict(list)
+    # 7-block flat mapping (SDXL UNet): down=[0..2], mid=3, up=[4..6].
+    pat = re.compile(
+        r'(down_blocks|up_blocks|mid_block|transformer_blocks|'
+        r'joint_transformer_blocks|single_transformer_blocks)\.?(\d+)?'
+    )
+    for m in all_targets:
+        name = name_map.get(id(m), '')
+        match = pat.search(name)
+        if match is None: continue
+        btype, idx = match.group(1), match.group(2)
+        if btype == 'down_blocks' and idx is not None:
+            b_id = int(idx)
+        elif btype == 'up_blocks' and idx is not None:
+            b_id = int(idx) + 4
+        elif btype == 'mid_block':
+            b_id = 3
+        elif btype == 'single_transformer_blocks' and idx is not None:
+            b_id = int(idx) + 100
+        elif idx is not None:
+            b_id = int(idx)
+        else:
+            continue
+        groups[b_id].append(m)
+
+    return dict(sorted(groups.items()))
+
+
+def apply_rank_map_step(rank_step, all_targets):
+    if rank_step >= FULL_RANK:
+        for m in all_targets:
+            m.use_full_weight = True
+    else:
+        for m in all_targets:
+            rc = max(m.structural_min_rank, min(rank_step, m.max_rank_threshold))
+            m._Vh_view = m.Vh_scaled[:rc, :]
+            m._U_T_view = m.U_scaled_T[:rc, :]
+            m.current_rank = rc
+            m.use_full_weight = False
+
+
+def apply_rank_map_block(rank_map_step, block_groups, all_targets):
+    for b_idx, mods in block_groups.items():
+        r = rank_map_step.get(b_idx, FULL_RANK)
+        for m in mods:
+            if r >= FULL_RANK:
+                m.use_full_weight = True
+            else:
+                rc = max(m.structural_min_rank, min(r, m.max_rank_threshold))
+                m._Vh_view = m.Vh_scaled[:rc, :]
+                m._U_T_view = m.U_scaled_T[:rc, :]
+                m.current_rank = rc
+                m.use_full_weight = False
+
+
+def parse_rank_map(rank_map_dict, num_steps, block_indices):
+    """{"t,b": rank} → rank_map[t][b] = rank."""
+    rm = {t: {} for t in range(num_steps)}
+    for key, r in rank_map_dict.items():
+        t, b = key.split(',')
+        t = int(t); b = int(b)
+        rm[t][b] = int(r)
+    for t in range(num_steps):
+        for b in block_indices:
+            if b not in rm[t]:
+                rm[t][b] = FULL_RANK
+    return rm
+
+
+def generate_samples(pipe, core, all_targets, block_groups, model_type, device,
+                    schedule_type, schedule, prompts, out_dir):
+    ext = '.png' if model_type in IMAGE_MODELS else '.wav'
+    os.makedirs(out_dir, exist_ok=True)
+
+    existing_samples = len([f for f in os.listdir(out_dir) if f.endswith(ext)]) if os.path.isdir(out_dir) else 0
+    lat_json = os.path.join(out_dir, "latency_3090_n10.json")
+    has_lat = os.path.isfile(lat_json)
+    if existing_samples >= len(prompts) and has_lat:
+        return
+
+    def make_hooks():
+        cuda_events = []
+        step_idx = [0]
+        def pre_hook(module, args, kwargs):
+            t = step_idx[0]
+            if schedule_type == 'full':
+                for m in all_targets:
+                    m.use_full_weight = True
+            elif schedule_type == 'step':
+                r = schedule[min(t, len(schedule)-1)]
+                apply_rank_map_step(r, all_targets)
+            elif schedule_type == 'block':
+                apply_rank_map_block(schedule.get(t, {}), block_groups, all_targets)
+            s = torch.cuda.Event(enable_timing=True)
+            e = torch.cuda.Event(enable_timing=True)
+            cuda_events.append((s, e))
+            s.record()
+            step_idx[0] += 1
+        def post_hook(module, args, kwargs, output):
+            if cuda_events:
+                cuda_events[-1][1].record()
+        return pre_hook, post_hook, cuda_events
+
+    def run_once(pi, prompt, save=False):
+        pre_hook, post_hook, cuda_events = make_hooks()
+        h_pre = core.register_forward_pre_hook(pre_hook, with_kwargs=True)
+        h_post = core.register_forward_hook(post_hook, with_kwargs=True)
+        kw = get_gen_kwargs(model_type, prompt, device, pi)
+        with torch.no_grad():
+            output = pipe(**kw)
+        torch.cuda.synchronize()
+        step_ms = [s.elapsed_time(e) for s, e in cuda_events]
+        h_pre.remove()
+        h_post.remove()
+        for m in all_targets:
+            m.use_full_weight = True
+        if save:
+            out_path = os.path.join(out_dir, "sample_%d%s" % (pi, ext))
+            if not os.path.isfile(out_path):
+                save_sample(output, model_type, out_path)
+        return step_ms
+
+    for wi in range(N_WARMUP_LAT):
+        prompt = prompts[wi % len(prompts)]
+        run_once(wi, prompt, save=False)
+
+    step_times_all = []
+    core_ms_all = []
+    for pi, prompt in enumerate(prompts):
+        step_ms = run_once(pi, prompt, save=True)
+        step_times_all.append(step_ms)
+        core_ms_all.append(sum(step_ms))
+
+    if step_times_all:
+        core_ms_median = float(np.median(core_ms_all))
+        lat_data = {
+            'n_warmup': N_WARMUP_LAT,
+            'n_measure': len(core_ms_all),
+            'core_ms_per_run': [round(v, 2) for v in core_ms_all],
+            'core_ms_median': round(core_ms_median, 2),
+            'step_ms_all': [[round(v, 4) for v in st] for st in step_times_all],
+        }
+        with open(lat_json, 'w') as f:
+            json.dump(lat_data, f, indent=2)
+
+
+def load_schedules(model_dir):
+    step_path = os.path.join(model_dir, "step_only_schedules.json")
+    block_path = os.path.join(model_dir, "schedules.json")
+    step_data = None
+    block_data = None
+    if os.path.isfile(step_path):
+        with open(step_path) as f: step_data = json.load(f)
+    if os.path.isfile(block_path):
+        with open(block_path) as f: block_data = json.load(f)
+    return step_data, block_data
+
+
+def get_meta(schedule_key, model_dir, full_core_ms, step_data, block_data, variant):
+    if variant == 'step' and step_data and schedule_key in step_data['schedules']:
+        sd = step_data['schedules'][schedule_key]
+        lat_json = os.path.join(model_dir, "samples", f"step_{schedule_key}", "latency.json")
+        measured = None
+        if os.path.isfile(lat_json) and full_core_ms:
+            with open(lat_json) as f:
+                measured = full_core_ms / json.load(f)['core_ms_median']
+        return {
+            'flops_target': sd['target_flops_speedup'],
+            'flops_achieved': sd['achieved_flops_speedup'],
+            'lat_est': sd['latency_estimated_speedup'],
+            'lat_measured': measured,
+            'n_lr': sd['n_lr_steps'],
+            'total': sd['total_steps'],
+            'unit': 'steps',
+        }
+    if variant == 'block' and block_data and schedule_key in block_data['schedules']:
+        sd = block_data['schedules'][schedule_key]
+        lat_json = os.path.join(model_dir, "samples", f"block_{schedule_key}", "latency.json")
+        measured = None
+        if os.path.isfile(lat_json) and full_core_ms:
+            with open(lat_json) as f:
+                measured = full_core_ms / json.load(f)['core_ms_median']
+        return {
+            'flops_target': sd['target_speedup'],
+            'flops_achieved': sd['achieved_flops_speedup'],
+            'lat_est': sd['latency_estimated']['estimated_speedup_upper_bound'],
+            'lat_measured': measured,
+            'n_lr': sd['stats']['n_lr'],
+            'total': sd['stats']['total_cells'],
+            'unit': 'cells',
+        }
+    return None
+
+
+def plot_comparison(model_type, sp, prompts, gt_paths, model_dir, step_data, block_data):
+    is_img = model_type in IMAGE_MODELS
+    ext = '.png' if is_img else '.wav'
+    sp_tag = f"sp{int(sp*100)}"
+
+    full_lat_json = os.path.join(model_dir, "samples", "full", "latency.json")
+    full_core_ms = None
+    if os.path.isfile(full_lat_json):
+        with open(full_lat_json) as f:
+            full_core_ms = json.load(f)['core_ms_median']
+
+    rows = [
+        ('Ground Truth', 'GT', None, None),
+        (f'FULL\ncore={full_core_ms:.0f}ms' if full_core_ms else 'FULL', 'full', 'full', None),
+    ]
+    for cost in COST_METRICS:
+        key = f"{cost}_{sp_tag}"
+        meta_step = get_meta(key, model_dir, full_core_ms, step_data, block_data, 'step')
+        if meta_step:
+            rows.append((f'{cost}\n(step-only)', 'sample', f"step_{key}", meta_step))
+        meta_block = get_meta(key, model_dir, full_core_ms, step_data, block_data, 'block')
+        if meta_block:
+            rows.append((f'{cost}\n(step+block)', 'sample', f"block_{key}", meta_block))
+
+    num_steps = step_data['num_steps'] if step_data else block_data['num_steps']
+    common_ranks = step_data['common_ranks'] if step_data else block_data['candidate_ranks']
+    block_indices = block_data['block_indices'] if block_data else [0]
+    candidate_ranks = block_data['candidate_ranks'] if block_data else common_ranks
+
+    used_ranks = set()
+    if block_data:
+        for sch in block_data.get('schedules', {}).values():
+            for v in sch.get('rank_map', {}).values():
+                used_ranks.add(v)
+    if step_data:
+        for sch in step_data.get('schedules', {}).values():
+            for v in sch.get('schedule', []):
+                used_ranks.add(v)
+    used_ranks.discard(FULL_RANK)
+    if used_ranks:
+        used_min = min(r for r in used_ranks if r < FULL_RANK)
+        used_max = max(r for r in used_ranks if r < FULL_RANK)
+    else:
+        used_min = min(candidate_ranks)
+        used_max = max(candidate_ranks)
+
+    all_ranks = sorted(set(candidate_ranks + common_ranks + [FULL_RANK]))
+    cmap_colors = []
+    for r in all_ranks:
+        if r == FULL_RANK:
+            cmap_colors.append('#ffffff')
+        elif r < used_min:
+            cmap_colors.append('#555555')
+        else:
+            t01 = (r - used_min) / max(1, used_max - used_min)
+            cmap_colors.append(plt.cm.RdYlGn(t01))
+    cmap = ListedColormap(cmap_colors)
+    bounds = [0] + [(all_ranks[i]+all_ranks[i+1])/2 for i in range(len(all_ranks)-1)] + [FULL_RANK+1]
+    norm = BoundaryNorm(bounds, cmap.N)
+
+    nrows = len(rows)
+    ncols = N_VIZ + 1
+    fig = plt.figure(figsize=(3 * ncols, 1.8 * nrows + 0.5))
+    gs = GridSpec(nrows, ncols, figure=fig, hspace=0.25, wspace=0.08)
+
+    for i, (label, typ, samp_name, meta) in enumerate(rows):
+        ax_sch = fig.add_subplot(gs[i, 0])
+        if typ == 'sample' and meta is not None:
+            if 'step-only' in label:
+                sd = step_data['schedules'][f"{label.split(chr(10))[0]}_{sp_tag}"]
+                sched = sd['schedule']
+                mat = np.full((1, num_steps), FULL_RANK, dtype=float)
+                for t in range(num_steps):
+                    mat[0, t] = sched[t] if t < len(sched) else FULL_RANK
+                ax_sch.imshow(mat, aspect='auto', cmap=cmap, norm=norm, origin='lower', interpolation='nearest')
+            else:  # step+block
+                sd = block_data['schedules'][f"{label.split(chr(10))[0]}_{sp_tag}"]
+                rm = parse_rank_map(sd['rank_map'], num_steps, block_indices)
+                mat = np.full((len(block_indices), num_steps), FULL_RANK, dtype=float)
+                for t in range(num_steps):
+                    for bi, b in enumerate(block_indices):
+                        mat[bi, t] = rm[t][b]
+                ax_sch.imshow(mat, aspect='auto', cmap=cmap, norm=norm, origin='lower', interpolation='nearest')
+        ax_sch.set_xticks([])
+        ax_sch.set_yticks([])
+
+        if meta:
+            meas = f"{meta['lat_measured']:.3f}x" if meta['lat_measured'] else "N/A"
+            ylabel = (f"{label}\n"
+                      f"FLOPs tgt={meta['flops_target']:.2f}x ach={meta['flops_achieved']:.2f}x\n"
+                      f"Lat est~{meta['lat_est']:.2f}x meas={meas}\n"
+                      f"{meta['n_lr']}/{meta['total']} LR {meta['unit']}")
+        else:
+            ylabel = label
+        ax_sch.set_ylabel(ylabel, fontsize=6, rotation=0, ha='right', va='center')
+
+        for j in range(N_VIZ):
+            ax = fig.add_subplot(gs[i, j + 1])
+            if typ == 'GT':
+                p = gt_paths[j] if j < len(gt_paths) else None
+            elif typ == 'full':
+                p = os.path.join(model_dir, "samples", "full", f"sample_{j}{ext}")
+            else:
+                p = os.path.join(model_dir, "samples", samp_name, f"sample_{j}{ext}")
+
+            if p and os.path.isfile(p):
+                if is_img:
+                    from PIL import Image as PILImage
+                    ax.imshow(PILImage.open(p))
+                else:
+                    try:
+                        import soundfile as sf, librosa
+                        audio, sr = sf.read(p)
+                        if audio.ndim > 1: audio = audio[:, 0]
+                        mel = librosa.power_to_db(
+                            librosa.feature.melspectrogram(y=audio[:sr*5], sr=sr, n_mels=80), ref=np.max)
+                        ax.imshow(mel, aspect='auto', origin='lower', cmap='magma')
+                    except Exception:
+                        pass
+            ax.axis('off')
+            if i == 0:
+                ax.set_title(prompts[j][:30] + ('...' if len(prompts[j]) > 30 else ''), fontsize=7)
+
+    fig.subplots_adjust(bottom=0.08)
+    cbar_ax = fig.add_axes([0.15, 0.03, 0.7, 0.015])
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+    cbar = plt.colorbar(sm, cax=cbar_ax, orientation='horizontal',
+                        ticks=all_ranks,
+                        boundaries=bounds)
+    cbar.ax.set_xticklabels(['FULL' if r == FULL_RANK else f'r{r}' for r in all_ranks],
+                             fontsize=7)
+    cbar.set_label('Rank (FULL=white, low=red, high=green, unused=gray)', fontsize=8)
+
+    fig.suptitle(f"{LABELS.get(model_type, model_type)} — {sp_tag} (FLOPs target {sp}x) step-only vs step+block",
+                 fontsize=11, fontweight='bold')
+    plt.tight_layout(rect=[0, 0.06, 1, 0.97])
+    plt.savefig(os.path.join(model_dir, f"comparison_{sp_tag}.png"), dpi=130, bbox_inches='tight')
+    plt.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model_type", type=str, required=True)
+    parser.add_argument("--in_tag", type=str, default="", help="suffix of the schedule result folder")
+    args = parser.parse_args()
+
+    model_type = args.model_type
+    if model_type not in PAPER_SP:
+        raise ValueError(f"Unknown model_type {model_type}. Expected one of {list(PAPER_SP.keys())}")
+    sp_list = PAPER_SP[model_type]
+
+    device = "cuda"
+    suffix = ("_" + args.in_tag) if args.in_tag else ""
+    model_dir = os.path.join(SAVE_DIR, model_type + suffix)
+
+    step_data, _block_data = load_schedules(model_dir)
+    if step_data is None:
+        raise FileNotFoundError(f"step_only_schedules.json not found at {model_dir}")
+
+    num_steps = step_data['num_steps']
+
+    # get_viz_prompts_with_gt caps at N_VIZ_SAMPLES=5; cycle to fill N_VIZ if needed.
+    viz_data = get_viz_prompts_with_gt(model_type)
+    while len(viz_data) < N_VIZ:
+        viz_data = viz_data + viz_data
+    prompts = [p for p, _ in viz_data[:N_VIZ]]
+
+    print("=" * 70)
+    print(f"  Step-DP Latency: {LABELS.get(model_type, model_type)}")
+    print(f"  steps={num_steps}, prompts={len(prompts)}, paper_sp={sp_list}")
+    print(f"  output: latency_3090_n10.json (n_warmup=1, n_measure={N_VIZ})")
+    print("=" * 70)
+
+    pipe, core, all_targets, _ = setup_pipeline(model_type, device)
+    block_groups = group_targets_by_block(all_targets, core)
+
+    for sp in sp_list:
+        for cost in COST_METRICS:
+            key = f"{cost}_sp{sp}"
+            if key not in step_data['schedules']:
+                print(f"  [{key}] MISSING in step_only_schedules.json")
+                continue
+            sched = step_data['schedules'][key]['schedule']
+            out_dir = os.path.join(model_dir, "samples", f"step_{key}")
+            print(f"\n  [step_{key}] -> {out_dir}")
+            generate_samples(pipe, core, all_targets, block_groups, model_type, device,
+                            'step', sched, prompts, out_dir)
+            print(f"  [step_{key}] done")
+
+    del pipe, core
+    torch.cuda.empty_cache()
+
+
+if __name__ == "__main__":
+    main()
