@@ -9,7 +9,7 @@
 > Hanyang University<br>
 > NeurIPS 2026
 
-SARA is a training-free method that treats the SVD rank of a pretrained denoiser's linear layers as an inference-time control variable. **SARA-DP** assigns a rank to every (step, block) cell by dynamic programming under a MACs budget, and **SARA-Online** picks the rank of each step from the singular values of the model output, with no calibration. SARA runs on SDXL, SD3, Stable Audio Open and TangoFlux, and adds speedup on top of caching and step reduction.
+SARA is a training-free method that treats the SVD rank of a pretrained denoiser's linear layers as an inference-time control variable. **SARA-DP** assigns a rank to every (step, block) cell by dynamic programming under a MACs budget, and **SARA-Online** picks the rank of each step from the singular values of the model output, with no calibration. SARA runs on SDXL, SD3, Stable Audio Open and TangoFlux, and on SDXL and Stable Audio Open it further reduces wall-clock latency beyond caching or sampler-step reduction alone.
 
 <div align="center">
   <img src="assets/overview.png" width="100%">
@@ -85,7 +85,7 @@ Each section of `launch.sh` generates, evaluates and times one part of Table 1 o
 ```bash
 bash launch.sh table1_sdxl table1_sd3 table1_sao table1_tangoflux table2_sdxl table2_sao
 ```
-All latencies in the paper were measured on a single RTX 3090.
+Main-paper latencies are medians over 100 runs on a single RTX 3090, and speedups are reported with 95% bootstrap confidence intervals.
 
 ## Results
 <div align="center">
