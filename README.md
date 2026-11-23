@@ -9,6 +9,11 @@
 > Hanyang University<br>
 > NeurIPS 2026
 
+<p align="center">
+  <a href="https://openreview.net/forum?id=cRkKhecFAQ"><img src="https://img.shields.io/badge/Paper-OpenReview-8c1b13.svg"></a>
+  <a href="https://neurips.cc/virtual/2026/poster/151173"><img src="https://img.shields.io/badge/NeurIPS%202026-Poster%20Page-4b44ce.svg"></a>
+</p>
+
 SARA is a training-free method that treats the SVD rank of a pretrained denoiser's linear layers as an inference-time control variable. **SARA-DP** assigns a rank to every (step, block) cell by dynamic programming under a MACs budget, and **SARA-Online** picks the rank of each step from the singular values of the model output, with no calibration. SARA runs on SDXL, SD3, Stable Audio Open and TangoFlux, and on SDXL and Stable Audio Open it further reduces wall-clock latency beyond caching or sampler-step reduction alone.
 
 <div align="center">
