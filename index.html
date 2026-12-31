@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SARA: Step-Adaptive Rank Adjustment for Diffusion Inference Acceleration</title>
+<meta name="description" content="Training-free acceleration of pretrained diffusion models by adapting the rank of linear layers during sampling. NeurIPS 2026.">
+<meta property="og:title" content="SARA (NeurIPS 2026)">
+<meta property="og:description" content="Training-free acceleration of pretrained diffusion models by adapting the rank of linear layers during sampling. NeurIPS 2026.">
+<meta property="og:url" content="https://jinwoo0302.github.io/SARA/">
+<meta property="og:image" content="https://jinwoo0302.github.io/SARA/assets/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&display=swap">
+<style>
+:root{--ink:#1c1f26;--dim:#5b616e;--line:#dfe2e8;--acc:#1565c0;--few:#c4560f;--soft:#f5f7fa}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.65 "Noto Sans",system-ui,sans-serif}
+a{color:var(--acc)}
+h1,h2,h3,p,figure,ol{margin:0}
+.wrap{width:min(920px,100% - 40px);margin:0 auto}
+header{text-align:center;padding:52px 0 0}
+h1{font-size:clamp(27px,4vw,38px);line-height:1.25;text-wrap:balance}
+.auth{font-size:18px;margin-top:18px}
+.aff{color:var(--dim);font-size:15px;margin-top:4px}
+.venue{font-weight:700;margin-top:8px}
+sup{line-height:0;font-size:.7em}
+.links{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
+.links a{background:var(--ink);color:#fff;text-decoration:none;font-weight:600;font-size:16px;line-height:1;padding:12px 20px;border-radius:6px}
+.links a:hover{background:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+section{margin-top:56px;padding-top:36px;border-top:1px solid var(--line)}
+h2{font-size:26px;line-height:1.3;margin-bottom:10px}
+h3{font-size:18px;line-height:1.4;margin-bottom:4px}
+.lead{text-wrap:pretty}
+.cap{color:var(--dim);font-size:14.5px;line-height:1.5;margin-top:12px}
+.few{color:var(--few)}.enc{color:var(--acc)}
+.teaser{margin-top:36px}
+.row{display:grid;grid-template-columns:112px repeat(6,minmax(0,1fr));gap:4px;margin-bottom:4px;align-items:center}
+.row b{font-size:16px;line-height:1.3}
+.row small{display:block;font-weight:400;font-size:14px;color:var(--ink);margin-top:3px}
+.row strong{font-size:22px;display:block}
+.row img{width:100%;height:auto;display:block;aspect-ratio:1}
+.tldr{background:var(--soft);border-radius:8px;padding:20px 24px;margin-top:24px;font-size:18px;line-height:1.6}
+.bib{position:relative}.bib pre{padding-top:48px}.bib button{position:absolute;top:10px;right:10px;font-size:14px;padding:7px 12px}
+.film{width:100%;display:block;background:#000;border-radius:6px;margin-top:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:20px}
+.two p{color:var(--dim);font-size:16px;line-height:1.5}
+svg{width:100%;height:auto;display:block}
+svg text{font-family:"Noto Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:24px;padding:0;list-style:none}
+.steps p{font-size:16px;line-height:1.55}
+.key{display:flex;gap:22px;font-weight:600;font-size:16px;margin:14px 0 4px}
+.key span::before{content:"";display:inline-block;width:13px;height:13px;border-radius:3px;background:currentColor;margin-right:7px;vertical-align:-1px}
+.res{margin-top:32px}
+.res>p{color:var(--dim);font-size:16px}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums;margin-top:8px}
+th,td{text-align:left;vertical-align:top;padding:12px 24px 12px 0;border-bottom:1px solid var(--line)}
+thead th{font-weight:400;color:var(--dim);font-size:15px;padding:6px 0;border-bottom:1px solid var(--ink)}
+th:first-child{width:220px}
+tbody th{font-weight:600;line-height:1.35}
+tbody small{display:block;font-weight:400;font-size:15px;color:var(--dim)}
+td s{text-decoration:none;color:var(--few);font-size:16px;margin-right:12px}
+td b{color:var(--acc);font-size:21px;line-height:1.3}
+td i{display:block;height:6px;margin-top:3px}
+td .full{background:#e3e6eb}td .full i{margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;justify-content:center}
+button{font:600 16px/1.2 "Noto Sans",system-ui,sans-serif;color:var(--ink);background:#fff;border:1px solid #b9bec8;border-radius:6px;padding:10px 15px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.cmp{width:min(600px,100%);margin:0 auto}
+.slide{position:relative;aspect-ratio:1;overflow:hidden;touch-action:pan-y;background:var(--soft)}
+.slide img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none}
+.slide .top{clip-path:inset(0 0 0 var(--x,50%))}
+.slide i{position:absolute;top:0;bottom:0;left:var(--x,50%);width:2px;margin-left:-1px;background:#fff;pointer-events:none}
+.slide i::after{content:"\2194";position:absolute;top:50%;left:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:#fff;color:var(--ink);font:700 20px/36px system-ui,sans-serif;text-align:center;box-shadow:0 1px 5px rgba(0,0,0,.35)}
+.slide input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize}
+.ends{display:flex;justify-content:space-between;font-weight:700;margin-top:8px}
+.th{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:14px}
+.th button{padding:0;border:3px solid transparent;border-radius:4px;overflow:hidden;aspect-ratio:1}
+.th button[aria-pressed=true]{border-color:var(--acc)}
+.th img{width:100%;height:100%;display:block}
+.chart text{font-size:14px}
+.res{margin-top:40px}
+.res .big{margin-top:10px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:36px 44px;margin-top:40px}
+.duo h3 small,.res h3 small{font-weight:400;color:var(--dim);font-size:15px;margin-left:8px}
+.reshead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.replay{font-size:14px;font-weight:600;padding:7px 14px;color:var(--dim)}
+.pref{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;gap:12px 16px;align-items:center;margin-top:14px}
+.pref i{display:block;height:22px;border-radius:4px;background:#e3e6eb;overflow:hidden}
+.pref i u{display:block;height:100%;background:var(--acc);width:var(--w);transform-origin:left}
+.pref b{color:var(--acc);font-size:21px}
+.pref.go u{animation:grow 1s cubic-bezier(.3,0,.2,1) both}
+@keyframes grow{from{transform:scaleX(0)}}
+.fig{position:relative;margin-top:20px}
+.fig img{width:100%;height:auto;display:block;margin:0;transition:opacity .25s}
+.fig img+img{position:absolute;inset:0;opacity:0}
+.fig[data-on] img{opacity:.16}
+.fig[data-on] img+img{opacity:1}
+.steps{gap:16px}
+.steps button{display:flex;flex-direction:column;justify-content:flex-start;width:100%;height:100%;text-align:left;font-weight:400;font-size:16px;line-height:1.55;padding:16px 18px;border-color:var(--line);border-radius:8px}
+.steps button strong{display:block;font-size:18px;line-height:1.4;margin-bottom:4px}
+.steps button[aria-pressed=true]{background:var(--soft);border-color:var(--acc);color:var(--ink)}
+.tabs{display:flex;gap:28px;border-bottom:1px solid var(--line);margin-top:8px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 2px 12px;margin-bottom:-1px;font-size:18px;color:var(--dim);background:none}
+.tabs button small{font-weight:400;font-size:15px;margin-left:8px}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.pane{padding-top:22px}.pane[hidden]{display:none}
+.pane .cmp{width:min(600px,100%)}
+.pane .ctl{margin-top:0}
+.ab{max-width:760px;margin:0 auto}
+.prompt{text-align:center;min-height:0;font-size:20px}
+.bar{display:flex;align-items:center;justify-content:center;gap:16px;margin:16px 0 18px}
+#play{width:60px;height:60px;border-radius:50%;padding:0;font-size:21px;background:var(--ink);color:#fff;border:0;flex:none}
+#play:hover{background:var(--acc)}
+.sw{display:flex;border:1px solid #b9bec8;border-radius:8px;overflow:hidden}
+.sw button{border:0;border-radius:0;padding:15px 20px;min-width:150px}
+.sw button[data-v=before][aria-checked=true]{background:var(--few);color:#fff}
+.sw button[data-v=after][aria-checked=true]{background:var(--acc);color:#fff}
+.lanes{position:relative;display:grid;gap:8px;cursor:pointer;touch-action:pan-y}
+.lane{position:relative;height:124px;border-radius:6px;overflow:hidden;background:#000}
+.lane img{width:100%;height:100%;display:block}
+.lane b{position:absolute;left:10px;top:8px;font-size:14px;line-height:1;color:#fff;background:rgba(0,0,0,.62);padding:6px 9px;border-radius:4px}
+.lane::after{content:"";position:absolute;inset:0;border-radius:6px;pointer-events:none}
+.lane.few.on::after{box-shadow:inset 0 0 0 4px var(--few)}.lane.enc.on::after{box-shadow:inset 0 0 0 4px var(--acc)}
+.lane.few.on b{background:var(--few)}.lane.enc.on b{background:var(--acc)}
+.lane b{color:#fff}
+#head{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);pointer-events:none}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.picks button{flex:1 1 auto;white-space:nowrap;padding:11px 10px;font-size:15px}
+.cap,.two p,.duo p{text-wrap:pretty}
+.hint{text-align:center}
+.nb{display:inline-block}
+.tag{position:absolute;top:12px;font-size:15px;line-height:1;color:#fff;padding:8px 11px;border-radius:4px;pointer-events:none}
+.tag.few{left:12px;background:var(--few)}.tag.enc{right:12px;background:var(--acc)}
+pre{background:var(--soft);border-radius:6px;padding:18px 20px;overflow-x:auto;font-size:14px;line-height:1.6;margin:0}
+footer{height:72px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media(max-width:760px){
+ body{font-size:16px}header{padding-top:36px}section{margin-top:44px;padding-top:28px}
+ .two,.steps,.duo{grid-template-columns:minmax(0,1fr);gap:26px}.steps{gap:10px}
+ .row{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+ .row b{grid-column:1/-1}.row strong,.row small{display:inline;font-size:16px;margin-left:8px}.row img:nth-of-type(n+4){display:none}
+ .tldr{font-size:17px;padding:16px 18px}
+ .th{gap:3px}
+ .lane{height:92px}.sw{flex:1}.sw button{min-width:0;flex:1;padding:14px 6px;font-size:15px}.tabs button small{display:none}
+ .method{overflow-x:auto}.fig{min-width:760px}
+ th:first-child{width:88px}th,td{padding:10px 8px 10px 0}tbody th,tbody small{font-size:13px;overflow-wrap:anywhere}thead th{font-size:13px}td s{display:block;font-size:13px;line-height:1.3}td b{font-size:16px}
+}
+.row{grid-template-columns:150px repeat(5,minmax(0,1fr))}
+.row b{font-size:17px}
+.row strong{font-size:27px;line-height:1.35}
+.row small{margin-top:0;line-height:1.45;font-variant-numeric:tabular-nums}
+.ers{margin-top:26px}
+.fig[data-on="0"] img+img{clip-path:polygon(0 0,100% 0,100% 43.3%,0 43.3%)}
+.fig[data-on="1"] img+img{clip-path:polygon(0 43.3%,49.6% 43.3%,49.6% 100%,0 100%)}
+.fig[data-on="2"] img+img{clip-path:polygon(49.6% 43.3%,100% 43.3%,100% 100%,49.6% 100%)}
+.rt{table-layout:auto}
+.rt th,.rt td{padding:7px 0;border:0;vertical-align:middle;font-size:17px;line-height:1.35}
+.rt thead th{font-size:15px;border-bottom:1px solid var(--ink)}
+.rt th:first-child{width:218px;padding-right:12px;white-space:nowrap}
+.rt tbody th{font-weight:400}
+.rt .g td,.rt .g th{border-top:1px solid var(--line);padding-top:13px}
+.rt tbody:first-of-type .g td,.rt tbody:first-of-type .g th{border-top:0}
+.rt .e td,.rt .e th{padding-bottom:13px}
+.rt tbody tr.few th{color:var(--few);font-weight:700}
+.rt tbody tr.enc th{color:var(--acc);font-weight:700}
+.rt .q{width:104px;text-align:right;font-variant-numeric:tabular-nums;font-size:18px;color:var(--ink)}
+.rt thead .q{font-size:15px;color:var(--dim)}
+.rt .b{display:flex;align-items:center;gap:10px}
+.rt .b u{display:block;height:20px;border-radius:3px;background:#aab0bb;width:calc((100% - 74px)*var(--w));transform-origin:left}
+.rt .few .b u{background:var(--few)}.rt .enc .b u{background:var(--acc)}
+.rt .b b{font-size:18px;color:var(--ink);line-height:1.3}
+.rt .few .b b{color:var(--few)}.rt .enc .b b{color:var(--acc)}
+.rt.go u{animation:grow .9s cubic-bezier(.3,0,.2,1) both}
+.sw button small{font-weight:400;margin-left:8px}
+summary{cursor:pointer;font-size:18px;font-weight:700}
+summary:hover{color:var(--acc)}
+#play{font-size:21px}
+@media(max-width:760px){
+ .row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .row strong{font-size:20px}
+ .rt th,.rt td{font-size:14px}
+ .rt th:first-child{width:112px;white-space:normal;padding-right:6px}
+ .rt .q,.rt .b b{font-size:14.5px;width:auto}.rt .q{width:56px}
+ .rt thead th,.rt thead .q{font-size:13px}
+ .rt .b{gap:6px}.rt .b u{height:16px;width:calc((100% - 50px)*var(--w))}
+ .sw button small{display:block;margin:3px 0 0}
+}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>SARA: Step-Adaptive Rank Adjustment for Diffusion Inference Acceleration</h1>
+  <p class="auth"><span class="nb">DongHoon Lim<sup>*</sup>,</span> <span class="nb">Jinwoo Jung<sup>*</sup>,</span> <span class="nb">Won-Gook Choi,</span> <span class="nb">Joon-Hyuk Chang<sup>†</sup></span></p>
+  <p class="aff">Hanyang University</p>
+  <p class="aff"><sup>*</sup>Equal contribution &nbsp;&nbsp; <sup>†</sup>Corresponding author</p>
+  <p class="venue">NeurIPS 2026</p>
+  <nav class="links"><a href="https://openreview.net/forum?id=cRkKhecFAQ">Paper</a><a href="https://github.com/jinwoo0302/SARA">Code</a><a href="#video">Video</a><a href="#bibtex">BibTeX</a></nav>
+</header>
+
+<main class="wrap">
+<figure class="teaser">
+  <div id="grid"></div>
+  <figcaption class="cap">SDXL with SARA-DP. Images in the same column share the prompt and seed. Selected samples. Lower FID and higher CLIP are better.</figcaption>
+</figure>
+<p class="tldr"><b>TL;DR</b> &nbsp;SARA <b>speeds up pretrained diffusion models</b> by adapting the <b>rank of their linear layers</b> during sampling. It can be <b>added on top of caching or fewer sampling steps</b>. <b class="nb">No training.</b></p>
+
+<section id="video">
+  <h2>Video</h2>
+  <video class="film" controls playsinline preload="none" poster="assets/poster.jpg" src="assets/film.mp4"><track kind="captions" srclang="en" label="English" src="assets/film.vtt"></video>
+</section>
+
+<section>
+  <h2>Motivation</h2>
+  <p class="lead">The effective rank of the denoiser output varies across sampling steps, and each model has its own pattern.</p>
+  <div class="duo ers" id="ers"></div>
+  <p class="cap">Averaged over 64 prompts. The vertical axis differs between charts.</p>
+</section>
+
+<section>
+  <h2>Method</h2>
+  <figure class="method"><div class="fig" id="fig"><img src="assets/method.jpg" width="1800" height="734" alt="Overview of SARA. A: truncating the rank of a layer moves the next state, and this gap is the LRAE. B: SARA-DP allocates ranks under a compute budget. C: SARA-Online selects the rank from the singular values of the current output, in a loop."><img src="assets/method.jpg" width="1800" height="734" alt=""></div></figure>
+  <ol class="steps" id="steps">
+    <li><button aria-pressed="false" data-v="0"><strong>LRAE</strong><span>The Low-Rank Approximation Error is <b>the gap between the truncated and the full-rank network</b>. Both methods use it to choose ranks.</span></button></li>
+    <li><button aria-pressed="false" data-v="1"><strong>SARA-DP</strong><span>Measures the error on 64 calibration prompts. <b>Dynamic programming</b> then assigns a rank to <b>every step and block</b> within a compute budget.</span></button></li>
+    <li><button aria-pressed="false" data-v="2"><strong>SARA-Online</strong><span><b>No calibration.</b> It estimates the error from the singular values of the current output, and selects the rank for the <b>next steps</b>.</span></button></li>
+  </ol>
+</section>
+
+<section id="results">
+  <div class="reshead"><h2>Results</h2><button class="replay" id="replay">Replay</button></div>
+  <p class="lead">On SDXL and Stable Audio Open, adding SARA to caching or fewer sampling steps made sampling faster in every combination we tested. In the settings shown here, CLIP and CLAP stay close to those without SARA.</p>
+  <p class="key"><span class="few">Without SARA</span><span class="enc">With SARA</span></p>
+  <div class="res"><h3>SDXL<small>image, 5,000 MS-COCO prompts</small></h3><div id="t1"></div></div>
+  <div class="res"><h3>Stable Audio Open<small>audio, 957 AudioCaps prompts</small></h3><div id="t2"></div></div>
+  <details class="res"><summary>SARA alone: 0.99× to 1.37× at the lightest settings in Table 1 of the paper</summary><div id="t3"></div></details>
+  <p class="cap">Median denoising time on one RTX 3090. Lower FID and FD are better, and higher CLIP and CLAP are better.<br>The gains on SD3 are limited, and quality drops at tighter compute budgets. Speedups depend on the GPU and batch size.</p>
+</section>
+
+<section id="samples">
+  <h2>Audio samples</h2>
+  <div class="ab">
+    <p class="prompt" id="prompt"></p>
+    <div class="bar"><button id="play" aria-label="Play">▶</button><div class="sw" id="sw" role="radiogroup" aria-label="Version"><button role="radio" data-v="before" aria-checked="true">30 steps<small>3.34×</small></button><button role="radio" data-v="after" aria-checked="false">30 steps + SARA<small>3.82×</small></button></div></div>
+    <div class="lanes" id="lanes"><div class="lane few on" data-v="before"><img alt="Spectrogram without SARA"><b>30 steps</b></div><div class="lane enc" data-v="after"><img alt="Spectrogram with SARA"><b>30 steps + SARA</b></div><i id="head"></i></div>
+    <div class="picks" id="list"></div>
+    <p class="cap hint">Press play, then switch between the two versions to compare them.<br>Both use Stable Audio Open with the same prompt and seed. Selected samples.</p>
+  </div>
+</section>
+
+<section id="bibtex">
+  <h2>BibTeX</h2>
+  <div class="bib"><button id="copy">Copy</button><pre>@inproceedings{lim2026sara,
+  title     = {{SARA}: Step-Adaptive Rank Adjustment for Diffusion Inference Acceleration},
+  author    = {Lim, DongHoon and Jung, Jinwoo and Choi, Won-Gook and Chang, Joon-Hyuk},
+  booktitle = {Advances in Neural Information Processing Systems},
+  year      = {2026}
+}</pre></div>
+</section>
+</main>
+<footer></footer>
+<script>
+const TEASER=[3, 4, 2, 6, 7],CLIPS=[{"name": "Thunder", "id": "YEp72tyiL3as", "cap": "A loud thunder cracking"}, {"name": "Birds and water", "id": "YHxZADVzNIqs", "cap": "Birds chirping and water trickling"}, {"name": "Race car", "id": "Yo7jW6Suyfbs", "cap": "Race car revving its engine"}],ER=[["SDXL", [4.1275, 4.1061, 4.1118, 4.1154, 4.1192, 4.1224, 4.1237, 4.1269, 4.1272, 4.1293, 4.1316, 4.133, 4.1365, 4.1392, 4.1439, 4.1447, 4.1443, 4.1435, 4.1423, 4.1409, 4.1407, 4.1415, 4.1447, 4.1594, 4.2957]], ["Stable Diffusion 3", [17.6014, 16.3892, 15.998, 15.9291, 15.8136, 15.7407, 15.6709, 15.6179, 15.5698, 15.518, 15.4687, 15.4248, 15.3764, 15.3247, 15.2853, 15.2359, 15.1833, 15.1302, 15.0836, 15.0296, 14.9717, 14.8971, 14.8177, 14.7121, 14.5482, 14.2759, 13.6141, 10.5804]], ["TangoFlux", [60.9749, 61.098, 60.9521, 60.7355, 60.5656, 60.415, 60.1994, 59.9851, 59.7879, 59.5345, 59.258, 58.9352, 58.5449, 58.1925, 57.7115, 57.2732, 56.7002, 56.0485, 55.3561, 54.7702, 54.0284, 53.2342, 52.5563, 52.0038, 51.5361, 51.3012, 51.3705, 51.6103, 52.0723, 52.7124, 53.3779, 53.9749, 54.5882, 55.1681, 55.7114, 56.1673, 56.5831, 56.9719, 57.3317, 57.6111, 57.8834, 58.1265, 58.314, 58.4785, 58.63, 58.7769, 58.9027, 59.0246, 59.1205, 59.2524]], ["Stable Audio Open", [3.3103, 3.3106, 3.3102, 3.3109, 3.336, 3.3372, 3.339, 3.3383, 3.3403, 3.3416, 3.3701, 3.3695, 3.3711, 3.4036, 3.4047, 3.4456, 3.4887, 3.4902, 3.4937, 3.5358, 3.5892, 3.6399, 3.6987, 3.7, 3.7593, 3.8183, 3.8774, 3.9397, 4.015, 4.1514, 4.2302, 4.3935, 4.4689, 4.6408, 4.7518, 4.9932, 5.2022, 5.4018, 5.7057, 5.9411, 6.2308, 6.5699, 7.0004, 7.4301, 7.7961, 8.3255, 8.9414, 9.4408, 10.106, 10.8998, 11.658, 12.6591, 13.6153, 14.6794, 15.8309, 16.883, 18.2447, 19.4323, 20.9723, 22.0791, 23.3802, 24.8711, 26.3568, 27.6341, 28.8797, 30.146, 31.5105, 32.7417, 34.0776, 35.2788, 36.5475, 37.7824, 38.9542, 40.1079, 41.2962, 42.4431, 43.5536, 44.6163, 45.6967, 46.7536, 47.75, 48.7212, 49.6268, 50.5398, 51.3531, 52.1483, 52.8752, 53.6168, 54.269, 54.8581, 55.431, 55.9507, 56.4151, 56.835, 57.2239, 57.571, 57.8716, 58.1426, 58.3779, 58.5707]]];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const pick=(box,fn)=>box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));fn(b.dataset.v)});
+const INK='#1c1f26',DIM='#5b616e',ENC='#1565c0';
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,ease=u=>(u=Math.min(1,Math.max(0,u)))<.5?4*u*u*u:1-(2-2*u)**3/2;
+const seen=(el,fn,k=.35)=>{const io=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){io.disconnect();fn()}},{threshold:k});io.observe(el)};
+
+// teaser: Table 2 of the paper
+$('#grid').innerHTML=[['SDXL','','full','1.00×','25.35','31.95'],['+ DeepCache','few','dc','2.68×','24.94','32.03'],['+ DeepCache<br>+ SARA','enc','dp','3.01×','25.68','31.86']].map(([t,c,f,n,fid,cl])=>`<div class="row"><b class="${c}">${t}<strong>${n}</strong><small>FID ${fid}</small><small>CLIP ${cl}</small></b>${TEASER.map(i=>`<img src="assets/teaser/${f}_${i}.jpg" width="300" height="300" alt="${t.replace('<br>',' ')}">`).join('')}</div>`).join('');
+
+// effective rank, with both axes
+const TICKS={'SDXL':[4.1,4.2,4.3],'Stable Diffusion 3':[10,12,14,16,18],'TangoFlux':[50,54,58,62],'Stable Audio Open':[0,20,40,60]};
+$('#ers').innerHTML=ER.map(([n,v],k)=>{const q=TICKS[n],lo=Math.min(q[0],...v),hi=Math.max(q[q.length-1],...v),L=62,R=424,Tp=14,B=196,X=i=>L+8+(R-L-16)*i/(v.length-1),Y=z=>B-(B-Tp)*(z-lo)/(hi-lo);
+ const t=(x,y,s,a='middle',o='')=>`<text x="${x}" y="${y}" font-size="14" fill="${DIM}" text-anchor="${a}"${o}>${s}</text>`,xs=[1,Math.round(v.length/2),v.length];
+ return `<div><h3>${n}</h3><svg viewBox="0 0 430 244" role="img" aria-label="${n}: effective rank from ${Math.min(...v).toFixed(1)} to ${Math.max(...v).toFixed(1)} over ${v.length} steps">${q.map(z=>`<line x1="${L}" x2="${R}" y1="${Y(z)}" y2="${Y(z)}" stroke="#dfe2e8"/>`+t(L-8,Y(z)+5,n==='SDXL'?z.toFixed(1):z,'end')).join('')}<path d="M${L} ${Tp-6}V${B}H${R}" fill="none" stroke="${INK}" stroke-width="1.5"/>${xs.map(s=>t(X(s-1),B+19,s)).join('')}${t((L+R)/2,B+41,'Sampling step')}${t(14,(Tp+B)/2,'Effective rank','middle',` transform="rotate(-90 14 ${(Tp+B)/2})"`)}<polyline pathLength="1" points="${v.map((z,i)=>X(i).toFixed(1)+','+Y(z).toFixed(1)).join(' ')}" fill="none" stroke="${ENC}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg></div>`}).join('');
+if(!still)$$('#ers polyline').forEach((p,k)=>seen(p.closest('svg'),()=>p.animate([{strokeDasharray:'0 1'},{strokeDasharray:'1 0'}],{duration:1500,delay:k%2*200,easing:'ease-in-out',fill:'backwards'})));
+
+// method: a card lights up its part of the figure
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const on=b.getAttribute('aria-pressed')!=='true';$$('#steps button').forEach(x=>x.setAttribute('aria-pressed',on&&x===b));if(on)$('#fig').dataset.on=b.dataset.v;else delete $('#fig').dataset.on;const m=$('.method');if(on)m.scrollTo({left:[0,0,.6][b.dataset.v]*m.scrollWidth,behavior:still?'auto':'smooth'})});
+
+// results: Tables 1 and 2 of the paper. [name, class, speedup, quality, quality]
+function table(q,max,heads,groups){$(q).innerHTML=`<table class="rt"><thead><tr><th></th><th>Speedup</th>${heads.map(h=>`<th class="q">${h}</th>`).join('')}</tr></thead>${groups.map(g=>`<tbody>${g.map(([n,c,s,a,b],i)=>`<tr class="${c}${i?'':' g'}${i===g.length-1?' e':''}"><th>${n}</th><td><div class="b"><u style="--w:${s/max}"></u><b>${s}×</b></div></td><td class="q">${a}</td><td class="q">${b}</td></tr>`).join('')}</tbody>`).join('')}</table>`;
+ const t=$(q+' table'),go=()=>{t.classList.remove('go');void t.offsetWidth;t.classList.add('go')};if(!still)seen(t,go,.2);return go}
+const three=(n,a,b,c)=>[[n,'few',...a],['+ SARA-DP','enc',...b],['+ SARA-Online','enc',...c]];
+const REPLAY=[
+table('#t1',4.11,['FID ↓','CLIP ↑'],[[['25 steps','','1.00','25.35','31.95']],
+ three('DeepCache',['2.68','24.94','32.03'],['3.01','25.68','31.86'],['2.75','25.40','31.80']),
+ three('16 steps',['1.57','25.08','31.95'],['1.73','24.80','31.89'],['1.65','25.46','31.42'])]),
+table('#t2',4.11,['FD ↓','CLAP ↑'],[[['100 steps','','1.00','76.27','0.278']],
+ three('HiCache',['3.27','73.68','0.268'],['3.71','79.39','0.264'],['3.63','60.47','0.263']),
+ three('80 steps',['1.25','78.21','0.280'],['1.43','83.68','0.281'],['1.72','69.34','0.307']),
+ three('50 steps',['2.00','78.75','0.280'],['2.30','84.04','0.282'],['2.74','68.35','0.282']),
+ three('30 steps',['3.34','79.26','0.272'],['3.82','81.92','0.279'],['4.11','74.78','0.257'])]),
+table('#t3',4.11,['FID, FD ↓','CLIP, CLAP ↑'],[
+ three('SDXL',['1.00','25.35','31.95'],['1.14','25.56','31.78'],['1.01','24.27','31.86']),
+ three('Stable Diffusion 3',['1.00','32.59','31.72'],['1.03','31.70','31.23'],['0.99','33.17','31.65']),
+ three('Stable Audio Open',['1.00','76.27','0.278'],['1.24','87.59','0.279'],['1.37','76.21','0.298']),
+ three('TangoFlux',['1.00','78.81','0.475'],['1.07','78.83','0.474'],['1.06','77.63','0.452'])])];
+$('#replay').onclick=()=>REPLAY.forEach(f=>f());
+
+// audio: both versions run together on one clock, and only one is heard. Switching never moves the time.
+let AC=null,clip=0,ver='before',pos=0,run=null,tok=0;const BUF={};
+const url=(k,i)=>`assets/clips/${k}_${CLIPS[i].id}.mp3`;
+const get=(k,i)=>BUF[url(k,i)]??=fetch(url(k,i)).then(r=>{if(!r.ok)throw r.status;return r.arrayBuffer()}).then(b=>AC.decodeAudioData(b)).catch(e=>{delete BUF[url(k,i)];throw e});
+const now=()=>run?((AC.currentTime-run.t0)%run.d+run.d)%run.d/run.d:pos;
+function paint(){const h=now();$('#head').style.left=h*100+'%';$('#play').textContent=run?'❚❚':'▶';$('#play').setAttribute('aria-label',run?'Pause':'Play')}
+function tick(){if(!run)return;paint();requestAnimationFrame(tick)}
+function stop(){tok++;if(run){pos=now();run.n.forEach(s=>s.stop());run=null}paint()}
+async function start(){const me=++tok;if(!AC){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}AC=new AudioContext()}AC.resume();$('.film').pause();
+ let b;try{b=await Promise.all(['before','after'].map(k=>get(k,clip)))}catch{return}
+ if(me!==tok)return;if(run)run.n.forEach(s=>s.stop());
+ const d=Math.min(b[0].duration,b[1].duration),at=AC.currentTime+.03,g={},n=b.map((x,i)=>{const k=i?'after':'before',s=AC.createBufferSource(),v=g[k]=AC.createGain();s.buffer=x;s.loop=true;s.loopEnd=d;v.gain.value=k===ver?1:0;s.connect(v).connect(AC.destination);s.start(at,pos*d);return s});
+ run={n,g,d,t0:at-pos*d};tick()}
+function choose(k){ver=k;$$('#sw button').forEach(x=>{x.setAttribute('aria-checked',x.dataset.v===k);x.tabIndex=x.dataset.v===k?0:-1});$$('.lane').forEach(x=>x.classList.toggle('on',x.dataset.v===k));if(run)for(const j in run.g)run.g[j].gain.setTargetAtTime(j===k?1:0,AC.currentTime,.008)}
+function load(i){const was=!!run;stop();clip=i;pos=0;$('#prompt').textContent='“'+CLIPS[i].cap+'”';$$('.lane').forEach(x=>x.querySelector('img').src=`assets/clips/${x.dataset.v}_${CLIPS[i].id}.jpg`);paint();if(was)start()}
+$('#play').onclick=()=>run?stop():start();
+$('#sw').addEventListener('click',e=>{const b=e.target.closest('button');if(b)choose(b.dataset.v)});
+$('#sw').addEventListener('keydown',e=>{if(!/^Arrow/.test(e.key))return;e.preventDefault();choose(ver==='before'?'after':'before');$('#sw [aria-checked=true]').focus()});
+$('#lanes').addEventListener('click',e=>{const l=e.target.closest('.lane'),r=$('#lanes').getBoundingClientRect(),same=l&&l.dataset.v===ver;if(l)choose(l.dataset.v);if(same||!run){const p=Math.min(.999,Math.max(0,(e.clientX-r.left)/r.width));if(run)stop();pos=p;start()}});
+$('#list').innerHTML=CLIPS.map((c,i)=>`<button data-v="${i}" aria-pressed="${!i}">${c.name}</button>`).join('');
+pick($('#list'),v=>load(+v));load(0);choose('before');
+$('.film').addEventListener('play',stop);
+$('#copy').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText($('.bib pre').textContent);b.textContent='Copied'}catch{getSelection().selectAllChildren($('.bib pre'));b.textContent='Selected'}setTimeout(()=>b.textContent='Copy',1600)};
+</script>
+</body>
+</html>

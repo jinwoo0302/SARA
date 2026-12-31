@@ -1,0 +1,103 @@
+WEBVTT
+
+00:03.500 --> 00:07.665
+SARA is a training-free method that speeds up diffusion models.
+
+00:07.665 --> 00:11.500
+It adapts the rank of their linear layers during sampling.
+
+00:13.600 --> 00:16.655
+Sampling runs the same network at every step.
+
+00:16.655 --> 00:20.524
+But the effective rank of its output varies across steps,
+
+00:20.524 --> 00:22.900
+and each model has its own pattern.
+
+00:23.600 --> 00:26.220
+When the output has a lower effective rank,
+
+00:26.220 --> 00:28.900
+the network may tolerate lower-rank weights.
+
+00:30.600 --> 00:34.677
+SARA works on the linear layers inside the transformer blocks,
+
+00:34.677 --> 00:37.900
+in both the attention and the feed-forward parts.
+
+00:39.700 --> 00:43.795
+Each weight matrix is factored by singular value decomposition.
+
+00:43.795 --> 00:47.500
+With a low enough rank, this takes fewer multiplications.
+
+00:49.300 --> 00:53.023
+But truncation also shifts the result of the next step.
+
+00:53.023 --> 00:58.100
+We call the gap from the full-rank result the Low-Rank Approximation Error.
+
+00:59.900 --> 01:04.185
+SARA-DP measures this error on a small set of calibration prompts,
+
+01:04.185 --> 01:06.262
+for every step, block, and rank.
+
+01:06.262 --> 01:10.742
+Dynamic programming then picks the ranks with the lowest total error,
+
+01:10.742 --> 01:12.300
+within a compute budget.
+
+01:14.500 --> 01:16.867
+SARA-Online needs no calibration.
+
+01:16.867 --> 01:21.100
+It chooses the rank in a loop, while the model is sampling.
+
+01:21.600 --> 01:23.770
+First, the model runs one step,
+
+01:23.770 --> 01:27.200
+and we compute the singular values of its output.
+
+01:27.600 --> 01:32.067
+Each rank then gets a score: the approximation error of the output,
+
+01:32.067 --> 01:36.200
+plus a penalty on higher ranks that is stronger at high noise.
+
+01:36.700 --> 01:40.397
+The rank with the lowest score is used for the next steps.
+
+01:40.397 --> 01:41.800
+Then the loop repeats.
+
+01:52.700 --> 01:56.646
+SARA can be combined with other ways to speed up sampling.
+
+01:56.646 --> 02:01.000
+Here is the denoising time of each setting, played in real time.
+
+02:06.800 --> 02:09.257
+On SDXL and Stable Audio Open,
+
+02:09.257 --> 02:14.500
+adding SARA made sampling faster in every combination we tested.
+
+02:15.100 --> 02:16.952
+In the settings shown here,
+
+02:16.952 --> 02:21.000
+the text alignment scores stay close to those without SARA.
+
+02:24.000 --> 02:27.500
+Now listen to a sample generated with 30 steps.
+
+02:32.200 --> 02:36.300
+And this is the same setting with SARA, which takes less time.
+
+02:42.200 --> 02:45.200
+The paper and code are available online.
