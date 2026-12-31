@@ -236,7 +236,6 @@ summary:hover{color:var(--acc)}
   <p class="key"><span class="few">Without SARA</span><span class="enc">With SARA</span></p>
   <div class="res"><h3>SDXL<small>image, 5,000 MS-COCO prompts</small></h3><div id="t1"></div></div>
   <div class="res"><h3>Stable Audio Open<small>audio, 957 AudioCaps prompts</small></h3><div id="t2"></div></div>
-  <details class="res"><summary>SARA alone: 0.99× to 1.37× at the lightest settings in Table 1 of the paper</summary><div id="t3"></div></details>
   <p class="cap">Median denoising time on one RTX 3090. Lower FID and FD are better, and higher CLIP and CLAP are better.<br>The gains on SD3 are limited, and quality drops at tighter compute budgets. Speedups depend on the GPU and batch size.</p>
 </section>
 
@@ -295,12 +294,7 @@ table('#t2',4.11,['FD ↓','CLAP ↑'],[[['100 steps','','1.00','76.27','0.278']
  three('HiCache',['3.27','73.68','0.268'],['3.71','79.39','0.264'],['3.63','60.47','0.263']),
  three('80 steps',['1.25','78.21','0.280'],['1.43','83.68','0.281'],['1.72','69.34','0.307']),
  three('50 steps',['2.00','78.75','0.280'],['2.30','84.04','0.282'],['2.74','68.35','0.282']),
- three('30 steps',['3.34','79.26','0.272'],['3.82','81.92','0.279'],['4.11','74.78','0.257'])]),
-table('#t3',4.11,['FID, FD ↓','CLIP, CLAP ↑'],[
- three('SDXL',['1.00','25.35','31.95'],['1.14','25.56','31.78'],['1.01','24.27','31.86']),
- three('Stable Diffusion 3',['1.00','32.59','31.72'],['1.03','31.70','31.23'],['0.99','33.17','31.65']),
- three('Stable Audio Open',['1.00','76.27','0.278'],['1.24','87.59','0.279'],['1.37','76.21','0.298']),
- three('TangoFlux',['1.00','78.81','0.475'],['1.07','78.83','0.474'],['1.06','77.63','0.452'])])];
+ three('30 steps',['3.34','79.26','0.272'],['3.82','81.92','0.279'],['4.11','74.78','0.257'])])];
 $('#replay').onclick=()=>REPLAY.forEach(f=>f());
 
 // audio: both versions run together on one clock, and only one is heard. Switching never moves the time.
