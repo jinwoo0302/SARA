@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>영상 시험</title>
+<style>
+body{margin:12px;font:16px/1.4 sans-serif;color:#111;background:#fff}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.g b{font-size:24px}
+video,img{width:100%;display:block;background:#000}
+button{width:100%;margin-top:6px;padding:10px;font-size:18px;color:#fff;background:#1565c0;border:0;border-radius:6px}
+p{margin:4px 0;font-size:13px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<p style="font-size:17px">파란 단추를 1번부터 6번까지 한 번씩 눌러 주세요. 다 누른 뒤 화면을 찍어 주세요.</p>
+<div class="g">
+<div><b>1</b><video controls playsinline preload="metadata" poster="../assets/poster.jpg?v=2"><source src="../assets/film.mp4?v=2" type="video/mp4"><track kind="captions" srclang="en" label="English" src="../assets/film.vtt"></video><button>재생</button><p></p></div>
+<div><b>2</b><video controls playsinline preload="metadata" poster="../assets/poster.jpg?t=2"><source src="../assets/film.mp4?t=2" type="video/mp4"></video><button>재생</button><p></p></div>
+<div><b>3</b><video controls playsinline preload="metadata"><source src="../assets/film.mp4?t=3" type="video/mp4"><track kind="captions" srclang="en" label="English" src="../assets/film.vtt?t=3"></video><button>재생</button><p></p></div>
+<div><b>4</b><video controls playsinline preload="metadata"><source src="../assets/film.mp4?t=4" type="video/mp4"></video><button>재생</button><p></p></div>
+<div><b>5</b><video controls playsinline preload="metadata" src="../assets/film.mp4?t=5"></video><button>재생</button><p></p></div>
+<div><b>6</b><video controls playsinline preload="metadata" src="short.mp4"></video><button>재생</button><p></p></div>
+</div>
+<p style="margin-top:12px"><b>그림</b></p>
+<img id="im" src="../assets/poster.jpg?t=7" alt="" style="width:50%">
+<p id="env"></p>
+<script>
+var vs=[].slice.call(document.querySelectorAll('video')),env=document.getElementById('env'),im=document.getElementById('im'),net='...',t0=Date.now();
+function sec(){return ((Date.now()-t0)/1000).toFixed(1)}
+vs.forEach(function(v){
+  v.ev={};v.ans='안 누름';
+  ['loadedmetadata','play','playing','waiting','stalled','pause','error'].forEach(function(n){
+    v.addEventListener(n,function(){if(!v.ev[n])v.ev[n]=sec()},true);
+  });
+  v.parentNode.querySelector('button').onclick=function(){
+    vs.forEach(function(o){if(o!==v)o.pause()});
+    v.ans='기다림 @'+sec();
+    try{
+      var q=v.play();
+      if(q)q.then(function(){v.ans='시작됨 @'+sec()},function(e){v.ans=['거절',e.name,e.message,'@'+sec()].join(' ')});
+    }catch(e){v.ans=['오류',e.name,e.message].join(' ')}
+  };
+});
+function show(){
+  vs.forEach(function(v){
+    v.parentNode.querySelector('p').textContent=[
+      v.currentTime>0?'재생됨 '+v.currentTime.toFixed(1)+'초':'재생 안 됨',
+      '단추 '+v.ans,
+      'error '+(v.error?v.error.code+' '+(v.error.message||''):'없음'),
+      'net '+v.networkState,'ready '+v.readyState,
+      Object.keys(v.ev).map(function(n){return n+'@'+v.ev[n]}).join(' ')
+    ].join(' | ');
+  });
+  env.textContent=['그림 '+(im.complete?im.naturalWidth:'기다림'),'받기 '+net,'canPlay '+(vs[0].canPlayType('video/mp4')||'no'),'wasm '+(typeof WebAssembly),navigator.userAgent].join(' | ');
+}
+fetch('../assets/film.mp4?t=8',{headers:{Range:'bytes=0-99'}}).then(function(r){net=r.status+' '+r.headers.get('content-type')}).catch(function(e){net='실패 '+e.message});
+show();setInterval(show,500);
+</script>
+</body>
+</html>
