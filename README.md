@@ -10,6 +10,7 @@
 > NeurIPS 2026
 
 <p align="center">
+  <a href="https://jinwoo0302.github.io/SARA/"><img src="https://img.shields.io/badge/Project-Page-1565c0.svg" alt="Project page"></a>
   <a href="https://openreview.net/forum?id=cRkKhecFAQ"><img src="https://img.shields.io/badge/Paper-OpenReview-8c1b13.svg"></a>
   <a href="https://neurips.cc/virtual/2026/poster/151173"><img src="https://img.shields.io/badge/NeurIPS%202026-Poster%20Page-4b44ce.svg"></a>
   <a href="https://jinwoo0302.github.io"><img src="https://img.shields.io/badge/Contact-Jinwoo%20Jung-2e7d32.svg"></a>
